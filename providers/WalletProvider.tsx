@@ -27,6 +27,24 @@ const publicClient = createPublicClient({
 const turnkeyConfig = {
   organizationId: process.env.NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID!,
   authProxyConfigId: process.env.NEXT_PUBLIC_TURNKEY_AUTH_PROXY_CONFIG_ID!,
+  autoRefreshManagedState: true,
+  auth: {
+    createSuborgParams: {
+      emailOtpAuth: {
+        customWallet: {
+          walletName: "Default Wallet",
+          walletAccounts: [
+            {
+              curve: "CURVE_SECP256K1" as const,
+              pathFormat: "PATH_FORMAT_BIP32" as const,
+              path: "m/44'/60'/0'/0/0",
+              addressFormat: "ADDRESS_FORMAT_ETHEREUM" as const,
+            },
+          ],
+        },
+      },
+    },
+  },
 };
 
 function WalletContextProvider({ children }: { children: ReactNode }) {
@@ -38,9 +56,9 @@ function WalletContextProvider({ children }: { children: ReactNode }) {
     null
   );
 
-  const { authState, wallets, httpClient, session } = useTurnkey();
+  const { authState, wallets, httpClient, session, user, refreshWallets } = useTurnkey();
   const authenticated = authState === AuthState.Authenticated;
-
+  
   useEffect(() => {
     async function init() {
       if (!authenticated || !httpClient || !session) {
@@ -49,19 +67,19 @@ function WalletContextProvider({ children }: { children: ReactNode }) {
         setEoaAddress(undefined);
         return;
       }
-
+  
       try {
         const wallet = wallets.find((w: any) => w.source === "embedded");
         if (!wallet) return;
-
+  
         const account = wallet.accounts?.find((acc: any) =>
           acc.address?.startsWith("0x")
         );
         if (!account?.address) return;
-
+  
         const address = account.address as `0x${string}`;
         setEoaAddress(address);
-
+  
         const client = createWalletClient({
           account: await createAccount({
             client: httpClient,
@@ -73,7 +91,7 @@ function WalletContextProvider({ children }: { children: ReactNode }) {
           transport: http(POLYGON_RPC_URL),
         });
         setWalletClient(client);
-
+  
         const ethersProvider = new providers.JsonRpcProvider(POLYGON_RPC_URL);
         await ethersProvider.ready;
         setEthersSigner(new TurnkeyEthersSigner(client, ethersProvider));
